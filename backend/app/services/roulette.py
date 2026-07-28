@@ -7,7 +7,9 @@ from dataclasses import dataclass
 
 from fastapi import WebSocket
 
+from app.core.config import get_settings
 from app.schemas.events import ServerEvent
+from app.services.rate_limit import MessageRateLimiter
 
 
 @dataclass(slots=True)
@@ -26,10 +28,17 @@ class Room:
 
 class RouletteHub:
     def __init__(self) -> None:
+        settings = get_settings()
         self._clients: dict[str, WebSocket] = {}
         self._rooms: dict[str, Room] = {}
         self._waiting: deque[str] = deque()
         self._lock = asyncio.Lock()
+        self._max_length = settings.message_max_length
+        self._rate_limiter = MessageRateLimiter(
+            min_interval_ms=settings.message_min_interval_ms,
+            burst_limit=settings.message_burst_limit,
+            burst_window_ms=settings.message_burst_window_ms,
+        )
 
     async def connect(self, websocket: WebSocket) -> str:
         await websocket.accept()
@@ -72,6 +81,32 @@ class RouletteHub:
         if not text:
             return
 
+        if len(text) > self._max_length:
+            await self._send_many(
+                [
+                    (
+                        client_id,
+                        ServerEvent(
+                            type="error",
+                            text=f"Сообщение длиннее {self._max_length} символов.",
+                        ).model_dump(exclude_none=True),
+                    )
+                ]
+            )
+            return
+
+        rate_error = self._rate_limiter.check(client_id)
+        if rate_error is not None:
+            await self._send_many(
+                [
+                    (
+                        client_id,
+                        ServerEvent(type="error", text=rate_error).model_dump(exclude_none=True),
+                    )
+                ]
+            )
+            return
+
         async with self._lock:
             partner_id = self._partner_id_locked(client_id)
             if partner_id is None:
@@ -85,6 +120,7 @@ class RouletteHub:
                     )
                 ]
             else:
+                self._rate_limiter.record(client_id)
                 events = [
                     (
                         partner_id,
@@ -194,6 +230,7 @@ class RouletteHub:
     def _remove_client_locked(self, client_id: str) -> list[tuple[str, dict]]:
         self._clients.pop(client_id, None)
         self._remove_from_waiting_locked(client_id)
+        self._rate_limiter.forget(client_id)
         return self._leave_room_locked(client_id)
 
     def _partner_id_locked(self, client_id: str) -> str | None:

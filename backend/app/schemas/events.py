@@ -2,6 +2,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.config import get_settings
+
+_settings = get_settings()
 
 ClientEventType = Literal["message", "typing", "skip", "find"]
 ServerEventType = Literal[
@@ -17,7 +20,7 @@ ServerEventType = Literal[
 
 class ClientEvent(BaseModel):
     type: ClientEventType
-    text: str | None = Field(default=None, max_length=1200)
+    text: str | None = Field(default=None, max_length=_settings.message_max_length)
     is_typing: bool | None = None
 
 

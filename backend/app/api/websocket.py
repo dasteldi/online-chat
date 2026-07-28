@@ -17,11 +17,18 @@ async def chat_socket(websocket: WebSocket) -> None:
             payload = await websocket.receive_json()
             try:
                 event = ClientEvent.model_validate(payload)
-            except ValidationError:
+            except ValidationError as exc:
+                too_long = any(
+                    error.get("type") == "string_too_long" for error in exc.errors()
+                )
                 await websocket.send_json(
                     ServerEvent(
                         type="error",
-                        text="Не получилось прочитать сообщение.",
+                        text=(
+                            "Сообщение слишком длинное."
+                            if too_long
+                            else "Не получилось прочитать сообщение."
+                        ),
                     ).model_dump(exclude_none=True)
                 )
                 continue

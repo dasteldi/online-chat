@@ -443,6 +443,22 @@ input:disabled {
   color: var(--outline);
 }
 
+.composer__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.composer__counter {
+  color: var(--outline);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .composer button {
   padding: 12px 24px;
   display: flex;
@@ -489,8 +505,14 @@ input:disabled {
   }
 
   .toolbar__actions,
+  .composer__side,
   .composer button {
     width: 100%;
+  }
+
+  .composer__side {
+    flex-direction: row;
+    align-items: center;
   }
 
   .toolbar__actions {

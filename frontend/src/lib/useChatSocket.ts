@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 
+import {
+  MESSAGE_BURST_WINDOW_MS,
+  validateOutgoingMessage,
+} from './limits'
+
 const socketUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws/chat'
 
 type Status = 'idle' | 'searching' | 'paired'
@@ -125,6 +130,7 @@ export function useChatSocket(): UseChatSocketReturn {
   const [state, dispatch] = useReducer(chatReducer, initialState)
   const socketRef = useRef<WebSocket | null>(null)
   const typingTimerRef = useRef<number | null>(null)
+  const sentAtRef = useRef<number[]>([])
 
   const sendEvent = useCallback((payload: Record<string, unknown>) => {
     const socket = socketRef.current
@@ -191,14 +197,21 @@ export function useChatSocket(): UseChatSocketReturn {
 
   const sendMessage = useCallback(
     (text: string) => {
-      const cleanText = text.trim()
-      if (!cleanText) {
+      const now = Date.now()
+      sentAtRef.current = sentAtRef.current.filter(
+        (ts) => now - ts <= MESSAGE_BURST_WINDOW_MS,
+      )
+
+      const check = validateOutgoingMessage(text, sentAtRef.current, now)
+      if (!check.ok) {
+        dispatch({ type: 'error', text: check.reason })
         return false
       }
 
-      const didSend = sendEvent({ type: 'message', text: cleanText })
+      const didSend = sendEvent({ type: 'message', text: check.cleanText })
       if (didSend) {
-        dispatch({ type: 'sent', text: cleanText })
+        sentAtRef.current.push(now)
+        dispatch({ type: 'sent', text: check.cleanText })
       }
       return didSend
     },

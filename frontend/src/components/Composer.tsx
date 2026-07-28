@@ -1,5 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 
+import { MESSAGE_MAX_LENGTH } from '../lib/limits'
+
 interface ComposerProps {
   disabled: boolean
   onSend: (text: string) => boolean
@@ -18,8 +20,9 @@ export function Composer({ disabled, onSend, onTyping }: ComposerProps) {
   }
 
   function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
-    setText(event.target.value)
-    onTyping(event.target.value.trim().length > 0)
+    const next = event.target.value.slice(0, MESSAGE_MAX_LENGTH)
+    setText(next)
+    onTyping(next.trim().length > 0)
   }
 
   return (
@@ -27,15 +30,20 @@ export function Composer({ disabled, onSend, onTyping }: ComposerProps) {
       <textarea
         aria-label="Сообщение"
         disabled={disabled}
-        maxLength={1200}
+        maxLength={MESSAGE_MAX_LENGTH}
         onChange={handleChange}
         placeholder={disabled ? 'Сначала найдите собеседника' : 'Напишите что-нибудь живое...'}
         rows={1}
         value={text}
       />
-      <button disabled={disabled || !text.trim()} type="submit">
-        Отправить
-      </button>
+      <div className="composer__side">
+        <span className="composer__counter" aria-live="polite">
+          {text.length}/{MESSAGE_MAX_LENGTH}
+        </span>
+        <button disabled={disabled || !text.trim()} type="submit">
+          Отправить
+        </button>
+      </div>
     </form>
   )
 }
